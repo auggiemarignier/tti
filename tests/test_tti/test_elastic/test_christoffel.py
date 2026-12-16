@@ -3,9 +3,13 @@
 import numpy as np
 
 from tti.elastic.christoffel import (
+    _internal_stationary_point_exists,
     christoffel_matrix,
     ti_christoffel_matrix,
     ti_eigenvalues,
+    ti_eigenvalues_grad,
+    ti_eigenvalues_second_grad,
+    ti_slow_direction,
 )
 from tti.elastic.fourth import transverse_isotropic_tensor
 
@@ -25,12 +29,12 @@ def test_ti_eigenvalues_polar_paths(rng: np.random.Generator) -> None:
 
     lambda_P is taken to be the largest eigen value, and we generally assume C>L
     """
-    A = rng.uniform(10, 50, 4)
-    C = rng.uniform(10, 50, 4)
-    F = rng.uniform(10, 50, 4)
-    L = rng.uniform(1, 9, 4)
-    N = rng.uniform(1, 9, 4)
-    zeta = np.zeros(5)
+    A = rng.uniform(10, 50, 5)
+    C = rng.uniform(10, 50, 5)
+    F = rng.uniform(10, 50, 5)
+    L = rng.uniform(1, 9, 5)
+    N = rng.uniform(1, 9, 5)
+    zeta = np.zeros(1)
 
     leading_shape = (A.shape[-1], zeta.shape[0])
     lambda_ = ti_eigenvalues(A, C, F, L, N, zeta)
@@ -50,11 +54,11 @@ def test_ti_eigenvalues_equatorial_paths(rng: np.random.Generator) -> None:
 
     lambda_P is taken to be the largest eigen value, and we generally assume A>L
     """
-    A = rng.uniform(10, 50, 1)
-    C = rng.uniform(10, 50, 1)
-    F = rng.uniform(10, 50, 1)
-    L = rng.uniform(1, 9, 1)
-    N = rng.uniform(1, 9, 1)
+    A = rng.uniform(10, 50, 5)
+    C = rng.uniform(10, 50, 5)
+    F = rng.uniform(10, 50, 5)
+    L = rng.uniform(1, 9, 5)
+    N = rng.uniform(1, 9, 5)
     zeta = np.array([np.pi / 2])
 
     leading_shape = (A.shape[-1], zeta.shape[0])
@@ -71,7 +75,7 @@ def test_ti_eigenvalues_equatorial_paths(rng: np.random.Generator) -> None:
 
 
 def test_ti_eigenvalues_oblique_paths(rng: np.random.Generator) -> None:
-    """Equatorial paths have eigenvalues lambda_P = A, lambda_SV = L, lambda_SH = N.
+    """Oblique paths test - sub in pi/4 to the equation.
 
     lambda_P is taken to be the largest eigen value, and we generally assume C,A>L
     """
@@ -102,7 +106,7 @@ def test_ti_eigenvalues_oblique_paths(rng: np.random.Generator) -> None:
 
 
 def test_ti_christoffel_matrix_shape(rng: np.random.Generator) -> None:
-    """Checking that the shape of the returned Christofell tensor is correct."""
+    """Checking that the shape of the returned Christoffel tensor is correct."""
     A = rng.uniform(10, 50, 4)
     C = rng.uniform(10, 50, 4)
     F = rng.uniform(10, 50, 4)
@@ -154,3 +158,159 @@ def test_ti_christofell_matrix_matches_generic_christoffel_matrix(
     generic_christoffel = christoffel_matrix(elastic_tensor, n)
 
     np.testing.assert_allclose(ti_christoffel, generic_christoffel)
+
+
+def test_ti_eigenvalues_grad_matches_finite_diff(rng: np.random.Generator) -> None:
+    """Check that the analytical expression of the gradient of the eigenvalues wrt zeta matches a finite difference approximation."""
+    A = rng.uniform(10, 50, 5)
+    C = rng.uniform(10, 50, 5)
+    F = rng.uniform(10, 50, 5)
+    L = rng.uniform(1, 9, 5)
+    N = rng.uniform(1, 9, 5)
+    zeta = rng.uniform(0, np.pi / 2, 10)
+
+    analytical_grad = ti_eigenvalues_grad(A, C, F, L, N, zeta)
+    dzeta = 1e-6
+    zeta_plus = zeta + dzeta
+    zeta_minus = zeta - dzeta
+    numerical_grad = (
+        ti_eigenvalues(A, C, F, L, N, zeta_plus)
+        - ti_eigenvalues(A, C, F, L, N, zeta_minus)
+    ) / (dzeta * 2)
+
+    np.testing.assert_allclose(analytical_grad, numerical_grad)
+
+
+def test_ti_eigenvals_grad_is_zero_at_analytical_minimum(
+    rng: np.random.Generator,
+) -> None:
+    """Find the analytical slow direction and check that the gradient is zero there."""
+    A = rng.uniform(10, 50, 5)
+    C = rng.uniform(10, 50, 5)
+    F = rng.uniform(10, 50, 5)
+    L = rng.uniform(1, 9, 5)
+    N = rng.uniform(1, 9, 5)
+
+    zeta_slow = ti_slow_direction(A, C, F, L, N)
+
+    # Only grab the gradient of lambda1: [...,0]
+    # Only take the diagonal because each element of zeta_slow corresponds to a single (A,C,F,L,N)
+    # but the broadcasting in `ti_eigenvalues_grad` calculates all combinations of path and parameters.
+    grad = np.diag(ti_eigenvalues_grad(A, C, F, L, N, zeta_slow)[..., 0])
+
+    np.testing.assert_allclose(grad, np.zeros_like(grad), atol=1e-12)
+
+
+def test_ti_eigenvals_grad_is_zero_at_endpoints(rng: np.random.Generator) -> None:
+    """Check that the gradient of the eigenvalues is zero at zeta=0 and zeta=pi/2."""
+    A = rng.uniform(10, 50, 5)
+    C = rng.uniform(10, 50, 5)
+    F = rng.uniform(10, 50, 5)
+    L = rng.uniform(1, 9, 5)
+    N = rng.uniform(1, 9, 5)
+
+    zeta = np.array([0, np.pi / 2])
+
+    # Only grab the gradient of lambda1: [...,0]
+    # Only take the diagonal because each element of zeta corresponds to a single (A,C,F,L,N)
+    # but the broadcasting in `ti_eigenvalues_grad` calculates all combinations of path and parameters.
+    grad = np.diag(ti_eigenvalues_grad(A, C, F, L, N, zeta)[..., 0])
+
+    np.testing.assert_allclose(grad, np.zeros_like(grad), atol=1e-12)
+
+
+def test_ti_slow_direction_polar(rng: np.random.Generator) -> None:
+    """When all Love parameters are zero except A the slow direction should be polar."""
+    A = rng.uniform(10, 50, 5)
+    C = np.zeros_like(A)
+    F = np.zeros_like(A)
+    L = np.zeros_like(A)
+    N = np.zeros_like(A)
+
+    zeta_slow = ti_slow_direction(A, C, F, L, N)
+    np.testing.assert_allclose(zeta_slow, np.full_like(zeta_slow, 0.0))
+
+
+def test_ti_slow_direction_equatorial(rng: np.random.Generator) -> None:
+    """When all Love parameters are zero except C the slow direction should be equatorial."""
+    C = rng.uniform(10, 50, 5)
+    A = np.zeros_like(C)
+    F = np.zeros_like(C)
+    L = np.zeros_like(C)
+    N = np.zeros_like(C)
+
+    zeta_slow = ti_slow_direction(A, C, F, L, N)
+    np.testing.assert_allclose(zeta_slow, np.full_like(zeta_slow, np.pi / 2))
+
+
+def test__internal_stationary_point_exists_returns_bool_array(
+    rng: np.random.Generator,
+) -> None:
+    """Check that we can get a mask for where the internal stationary point exists."""
+    A = rng.uniform(10, 50, 10)
+    C = rng.uniform(10, 50, 10)
+    F = rng.uniform(10, 50, 10)
+    L = rng.uniform(1, 9, 10)
+    N = rng.uniform(1, 9, 10)
+    A, C, F, L, N = np.meshgrid(A, C, F, L, N, indexing="ij")
+
+    exists = _internal_stationary_point_exists(A, C, F, L, N)
+
+    assert exists.dtype == np.bool
+    assert exists.shape == A.shape
+
+
+def test_second_derivative_matches_finite_diff(
+    rng: np.random.Generator,
+) -> None:
+    """Check that the analytical implementation of the second derivative matches finite differences."""
+    A = rng.uniform(10, 50, 5)
+    C = rng.uniform(10, 50, 5)
+    F = rng.uniform(10, 50, 5)
+    L = rng.uniform(1, 9, 5)
+    N = rng.uniform(1, 9, 5)
+    zeta = rng.uniform(0, np.pi / 2, 10)
+
+    analytical_grad = ti_eigenvalues_second_grad(A, C, F, L, N, zeta)
+    dzeta = 1e-6
+    zeta_plus = zeta + dzeta
+    zeta_minus = zeta - dzeta
+    numerical_grad = (
+        ti_eigenvalues_grad(A, C, F, L, N, zeta_plus)
+        - ti_eigenvalues_grad(A, C, F, L, N, zeta_minus)
+    ) / (dzeta * 2)
+
+    np.testing.assert_allclose(analytical_grad, numerical_grad)
+
+
+def test_ti_eigenvalues_reduce_in_isotropic_case(rng: np.random.Generator) -> None:
+    """Check that in the isotropic case the eigenvalues have the correct values."""
+
+    A = rng.uniform(10, 50, 10000)
+    C = A
+    L = rng.uniform(1, 4, 10000)
+    N = L
+    F = A - 2 * N
+    zeta = rng.uniform(0, np.pi / 2, 10)
+    leading_shape = (A.shape[-1], zeta.shape[0])
+
+    lambda_ = F  # Lamé parameter lambda, not eigenvalue
+    mu = L
+
+    eigenvalues = ti_eigenvalues(A, C, F, L, N, zeta)
+
+    lambda_P_expected = lambda_ + 2 * mu
+    lambda_SV_expected = mu
+    lambda_SH_expected = mu
+    np.testing.assert_allclose(
+        eigenvalues[..., 0],
+        np.broadcast_to(lambda_P_expected[..., None], leading_shape),
+    )
+    np.testing.assert_allclose(
+        eigenvalues[..., 1],
+        np.broadcast_to(lambda_SV_expected[..., None], leading_shape),
+    )
+    np.testing.assert_allclose(
+        eigenvalues[..., 2],
+        np.broadcast_to(lambda_SH_expected[..., None], leading_shape),
+    )

@@ -3,6 +3,13 @@
 import numpy as np
 
 
+def _reparametrise_love(
+    A: np.ndarray, C: np.ndarray, F: np.ndarray, L: np.ndarray, N: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Helpful reparameterisation."""
+    return A - C, L + F, A + C - 2 * L
+
+
 def ti_eigenvalues(
     A: np.ndarray,
     C: np.ndarray,
@@ -42,7 +49,107 @@ def ti_eigenvalues(
 
     lambda3 = N * s2 + L * c2
 
-    return np.array([lambda1, lambda2, lambda3]).transpose(1, 2, 0)
+    return np.moveaxis(np.array([lambda1, lambda2, lambda3]), 0, -1)
+
+
+def ti_eigenvalues_grad(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+    zeta: np.ndarray,
+) -> np.ndarray:
+    """Analytical gradient of the eigenvalues wrt zeta."""
+    A = A[..., None]
+    C = C[..., None]
+    F = F[..., None]
+    L = L[..., None]
+    N = N[..., None]
+    u = np.cos(2 * zeta)[None, ...]
+    u2 = u**2
+    dudzeta = -2 * np.sin(2 * zeta)[None, ...]
+
+    g, r, k = _reparametrise_love(A, C, F, L, N)
+    a = g**2 + 4 * r**2
+    b = k**2 - 4 * r**2
+
+    bugk = b * u - g * k
+    in_roots = a - 2 * g * k * u + b * u2
+
+    pm_first_term_grad = -g
+    pm_second_term_grad = in_roots**-0.5 * bugk
+
+    lambda1_grad = (pm_first_term_grad + pm_second_term_grad) * 0.25 * dudzeta
+    lambda2_grad = (pm_first_term_grad - pm_second_term_grad) * 0.25 * dudzeta
+    lambda3_grad = 2 * (N - L) * np.sin(zeta) * np.cos(zeta)
+
+    return np.moveaxis(np.array([lambda1_grad, lambda2_grad, lambda3_grad]), 0, -1)
+
+
+def ti_eigenvalues_second_grad(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+    zeta: np.ndarray,
+) -> np.ndarray:
+    """Analytical second gradient of the eigenvalues wrt zeta."""
+    A = A[..., None]
+    C = C[..., None]
+    F = F[..., None]
+    L = L[..., None]
+    N = N[..., None]
+    u = np.cos(2 * zeta)[None, ...]
+    u2 = u**2
+
+    g, r, k = _reparametrise_love(A, C, F, L, N)
+    a = g**2 + 4 * r**2
+    b = k**2 - 4 * r**2
+
+    bugk = b * u - g * k
+    in_roots = a - 2 * g * k * u + b * u2
+
+    first_term = (in_roots**-0.5 * b - in_roots**-1.5 * bugk**2) * (1 - u2)
+    lambda1_grad_grad = first_term - (in_roots**-0.5 * bugk - g) * u
+    lambda2_grad_grad = -first_term + (g + in_roots**-0.5 * bugk) * u
+
+    lambda3_grad_grad = 2 * (N - L) * u
+    return np.moveaxis(
+        np.array([lambda1_grad_grad, lambda2_grad_grad, lambda3_grad_grad]), 0, -1
+    )
+
+
+def ti_slow_direction(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    """Analytical slow direction obtained by setting the gradient of lambda1 to 0.
+
+    Ignores trivial solutions at 0 and pi/2
+    """
+    g = A - C
+    k = A + C - 2 * L
+    r = L + F
+    u = g * (k + 2 * np.abs(r)) / (k**2 - 4 * r**2)
+    return 0.5 * np.arccos(u)
+
+
+def _internal_stationary_point_exists(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    r"""Find the combinations of the given Love parameters where a stationary point in 0 < \zeta < \pi / 2 exists."""
+    g, r, k = _reparametrise_love(A, C, F, L, N)
+    u = g * (k + 2 * np.abs(r)) / (k**2 - 4 * r**2)
+    return np.abs(u) < 1
 
 
 def ti_christoffel_matrix(
