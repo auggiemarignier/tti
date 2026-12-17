@@ -1,15 +1,19 @@
 """Test equations relating to the Christoffel matrix."""
 
+from collections.abc import Callable
+
 import numpy as np
+import pytest
 
 from tti.elastic.christoffel import (
-    _internal_stationary_point_exists,
+    _internal_stationary_point_lambda1,
+    _internal_stationary_point_lambda2,
     christoffel_matrix,
     ti_christoffel_matrix,
     ti_eigenvalues,
     ti_eigenvalues_grad,
     ti_eigenvalues_second_grad,
-    ti_slow_direction,
+    ti_eigenvalues_stationary_points,
 )
 from tti.elastic.fourth import transverse_isotropic_tensor
 
@@ -181,8 +185,12 @@ def test_ti_eigenvalues_grad_matches_finite_diff(rng: np.random.Generator) -> No
     np.testing.assert_allclose(analytical_grad, numerical_grad)
 
 
-def test_ti_eigenvals_grad_is_zero_at_analytical_minimum(
-    rng: np.random.Generator,
+@pytest.mark.parametrize(
+    ("callable", "lambdai"),
+    [(_internal_stationary_point_lambda1, 0), (_internal_stationary_point_lambda2, 1)],
+)
+def test_ti_eigenvals_grad_is_zero_at_internal_stationary_point(
+    rng: np.random.Generator, callable: Callable, lambdai: int
 ) -> None:
     """Find the analytical slow direction and check that the gradient is zero there."""
     A = rng.uniform(10, 50, 5)
@@ -191,12 +199,11 @@ def test_ti_eigenvals_grad_is_zero_at_analytical_minimum(
     L = rng.uniform(1, 9, 5)
     N = rng.uniform(1, 9, 5)
 
-    zeta_slow = ti_slow_direction(A, C, F, L, N)
+    stationary_point = callable(A, C, F, L, N)
 
-    # Only grab the gradient of lambda1: [...,0]
-    # Only take the diagonal because each element of zeta_slow corresponds to a single (A,C,F,L,N)
+    # Only take the diagonal because each element of stationary_point corresponds to a single (A,C,F,L,N)
     # but the broadcasting in `ti_eigenvalues_grad` calculates all combinations of path and parameters.
-    grad = np.diag(ti_eigenvalues_grad(A, C, F, L, N, zeta_slow)[..., 0])
+    grad = np.diag(ti_eigenvalues_grad(A, C, F, L, N, stationary_point)[..., lambdai])
 
     np.testing.assert_allclose(grad, np.zeros_like(grad), atol=1e-12)
 
@@ -227,7 +234,7 @@ def test_ti_slow_direction_polar(rng: np.random.Generator) -> None:
     L = np.zeros_like(A)
     N = np.zeros_like(A)
 
-    zeta_slow = ti_slow_direction(A, C, F, L, N)
+    zeta_slow = _internal_stationary_point_lambda1(A, C, F, L, N)
     np.testing.assert_allclose(zeta_slow, np.full_like(zeta_slow, 0.0))
 
 
@@ -239,25 +246,8 @@ def test_ti_slow_direction_equatorial(rng: np.random.Generator) -> None:
     L = np.zeros_like(C)
     N = np.zeros_like(C)
 
-    zeta_slow = ti_slow_direction(A, C, F, L, N)
+    zeta_slow = _internal_stationary_point_lambda1(A, C, F, L, N)
     np.testing.assert_allclose(zeta_slow, np.full_like(zeta_slow, np.pi / 2))
-
-
-def test__internal_stationary_point_exists_returns_bool_array(
-    rng: np.random.Generator,
-) -> None:
-    """Check that we can get a mask for where the internal stationary point exists."""
-    A = rng.uniform(10, 50, 10)
-    C = rng.uniform(10, 50, 10)
-    F = rng.uniform(10, 50, 10)
-    L = rng.uniform(1, 9, 10)
-    N = rng.uniform(1, 9, 10)
-    A, C, F, L, N = np.meshgrid(A, C, F, L, N, indexing="ij")
-
-    exists = _internal_stationary_point_exists(A, C, F, L, N)
-
-    assert exists.dtype == np.bool
-    assert exists.shape == A.shape
 
 
 def test_second_derivative_matches_finite_diff(
@@ -314,3 +304,18 @@ def test_ti_eigenvalues_reduce_in_isotropic_case(rng: np.random.Generator) -> No
         eigenvalues[..., 2],
         np.broadcast_to(lambda_SH_expected[..., None], leading_shape),
     )
+
+
+def test_ti_eigenvalues_stationary_points(rng: np.random.Generator) -> None:
+    """Check that the stationary points array has the right shape and that the first column is 0 and the last is pi/2."""
+    A = rng.uniform(10, 50, 5)
+    C = rng.uniform(10, 50, 5)
+    F = rng.uniform(10, 50, 5)
+    L = rng.uniform(1, 9, 5)
+    N = rng.uniform(1, 9, 5)
+
+    stationary_points = ti_eigenvalues_stationary_points(A, C, F, L, N)
+    assert stationary_points.shape == (5, 3, 3)
+    np.testing.assert_allclose(stationary_points[..., 0], np.zeros((5, 3)))
+    np.testing.assert_allclose(stationary_points[..., 2], np.full((5, 3), np.pi / 2))
+    np.testing.assert_equal(stationary_points[:, 2, 1], np.full((5), np.nan))

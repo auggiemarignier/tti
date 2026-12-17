@@ -121,35 +121,85 @@ def ti_eigenvalues_second_grad(
     )
 
 
-def ti_slow_direction(
+def _internal_stationary_point_lambda1(
     A: np.ndarray,
     C: np.ndarray,
     F: np.ndarray,
     L: np.ndarray,
     N: np.ndarray,
 ) -> np.ndarray:
-    """Analytical slow direction obtained by setting the gradient of lambda1 to 0.
+    """Analytical stationary point obtained by setting the gradient of lambda1 to 0.
 
     Ignores trivial solutions at 0 and pi/2
     """
-    g = A - C
-    k = A + C - 2 * L
-    r = L + F
+    g, r, k = _reparametrise_love(A, C, F, L, N)
     u = g * (k + 2 * np.abs(r)) / (k**2 - 4 * r**2)
     return 0.5 * np.arccos(u)
 
 
-def _internal_stationary_point_exists(
+def _internal_stationary_point_lambda2(
     A: np.ndarray,
     C: np.ndarray,
     F: np.ndarray,
     L: np.ndarray,
     N: np.ndarray,
 ) -> np.ndarray:
-    r"""Find the combinations of the given Love parameters where a stationary point in 0 < \zeta < \pi / 2 exists."""
+    """Analytical stationary point obtained by setting the gradient of lambda2 to 0.
+
+    Ignores trivial solutions at 0 and pi/2
+    """
     g, r, k = _reparametrise_love(A, C, F, L, N)
-    u = g * (k + 2 * np.abs(r)) / (k**2 - 4 * r**2)
-    return np.abs(u) < 1
+    u = g * (k - 2 * np.abs(r)) / (k**2 - 4 * r**2)
+    return 0.5 * np.arccos(u)
+
+
+def _internal_stationary_point_lambda3(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    """lambda3 has no internal stationary points.
+
+    This is implemented just for consistency.
+    """
+    return np.full_like(N, np.nan)
+
+
+def ti_eigenvalues_stationary_points(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    """Find the stationary points of the eigenvalues in zeta.
+
+    For each eigenvalue there are at least 2 and at most 3 stationary points as a function of zeta.
+    [0, pi/2] are always stationary points.
+    There may be an internal stationary point.
+
+    The returned array has shape (..., 3, 3).
+    The last axis gives the stationary points [0, internal, pi/2].
+    If there is no internal stationary point this is replaced by np.nan.
+    The second-last axis is for the 3 eigenvalues.
+    """
+    leading_shape = A.shape
+    stationary_points = np.empty((*leading_shape, 3, 3))
+    stationary_points[..., 0] = 0.0
+
+    for i, func in enumerate(
+        (
+            _internal_stationary_point_lambda1,
+            _internal_stationary_point_lambda2,
+            _internal_stationary_point_lambda3,
+        )
+    ):
+        stationary_points[..., i, 1] = func(A, C, F, L, N)
+
+    stationary_points[..., 2] = np.pi / 2
+    return stationary_points
 
 
 def ti_christoffel_matrix(
