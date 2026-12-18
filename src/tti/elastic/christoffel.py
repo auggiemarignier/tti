@@ -96,12 +96,14 @@ def ti_eigenvalues_second_grad(
     zeta: np.ndarray,
 ) -> np.ndarray:
     """Analytical second gradient of the eigenvalues wrt zeta."""
-    A = A[..., None]
-    C = C[..., None]
-    F = F[..., None]
-    L = L[..., None]
-    N = N[..., None]
-    u = np.cos(2 * zeta)[None, ...]
+    a_ndim = A.ndim
+    z_ndim = zeta.ndim
+    A = A[(Ellipsis,) + (None,) * z_ndim]
+    C = C[(Ellipsis,) + (None,) * z_ndim]
+    F = F[(Ellipsis,) + (None,) * z_ndim]
+    L = L[(Ellipsis,) + (None,) * z_ndim]
+    N = N[(Ellipsis,) + (None,) * z_ndim]
+    u = np.cos(2 * zeta)[(None,) * a_ndim + (Ellipsis,)]
     u2 = u**2
 
     g, r, k = _reparametrise_love(A, C, F, L, N)
@@ -200,6 +202,83 @@ def ti_eigenvalues_stationary_points(
 
     stationary_points[..., 2] = np.pi / 2
     return stationary_points
+
+
+def _second_grad_at_stationary_lambda1(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    g, r, k = _reparametrise_love(A, C, F, L, N)
+    a = g**2 + 4 * r**2
+    b = k**2 - 4 * r**2
+    gk = g * k
+
+    at_0 = g - (b - gk) * (a - 2 * gk + b) ** -0.5
+    at_half_pi = -g - (b + gk) * (a + 2 * gk + b) ** -0.5
+
+    k2r = k + 2 * r
+    ag2 = a - g**2
+    gr = g * r
+    at_internal = (b * ag2**-0.5 - 4 * gr**2 * ag2**-1.5) * (
+        1 - g**2 * k2r**2 * b**-2
+    ) - (2 * gr * ag2**-0.5 - g) * (g * k2r * b**-1)
+
+    return np.moveaxis(np.array([at_0, at_internal, at_half_pi]), 0, -1)
+
+
+def _second_grad_at_stationary_lambda2(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    g, r, k = _reparametrise_love(A, C, F, L, N)
+    a = g**2 + 4 * r**2
+    b = k**2 - 4 * r**2
+    gk = g * k
+
+    at_0 = g + (b - gk) * (a - 2 * gk + b) ** -0.5
+    at_half_pi = -g + (b + gk) * (a + 2 * gk + b) ** -0.5
+
+    ag2 = a - g**2
+    k2r = k - 2 * r
+    gr = g * r
+    at_internal = (b * ag2**-0.5 - 4 * gr**2 * ag2**-1.5) * (
+        g**2 * k2r**2 * b**-2 - 1
+    ) + (g - 2 * gr * ag2**-0.5) * (g * k2r * b**-1)
+
+    return np.moveaxis(np.array([at_0, at_internal, at_half_pi]), 0, -1)
+
+
+def ti_eigenvalues_second_grad_at_stationary_points(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    """Analytical solution of the second derivatives at the stationary points.
+
+    The returned array has shape (..., 3, 3).
+    The last axis gives the second derivative at stationary points [0, internal, pi/2].
+    If there is no internal stationary point this is replaced by np.nan.
+    The second-last axis is for the 3 eigenvalues.
+    """
+    leading_shape = A.shape
+    grad_grad = np.empty((*leading_shape, 3, 3))
+
+    grad_grad[..., 0, :] = _second_grad_at_stationary_lambda1(A, C, F, L, N)
+    grad_grad[..., 1, :] = _second_grad_at_stationary_lambda2(A, C, F, L, N)
+
+    grad_grad[..., 2, 0] = 2 * (N - L)
+    grad_grad[..., 2, 1] = np.nan
+    grad_grad[..., 2, 2] = -2 * (N - L)
+
+    return grad_grad
 
 
 def ti_christoffel_matrix(

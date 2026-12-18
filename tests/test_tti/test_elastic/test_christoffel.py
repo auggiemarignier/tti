@@ -13,6 +13,7 @@ from tti.elastic.christoffel import (
     ti_eigenvalues,
     ti_eigenvalues_grad,
     ti_eigenvalues_second_grad,
+    ti_eigenvalues_second_grad_at_stationary_points,
     ti_eigenvalues_stationary_points,
 )
 from tti.elastic.fourth import transverse_isotropic_tensor
@@ -261,16 +262,16 @@ def test_second_derivative_matches_finite_diff(
     N = rng.uniform(1, 9, 5)
     zeta = rng.uniform(0, np.pi / 2, 10)
 
-    analytical_grad = ti_eigenvalues_second_grad(A, C, F, L, N, zeta)
+    analytical_grad_grad = ti_eigenvalues_second_grad(A, C, F, L, N, zeta)
     dzeta = 1e-6
     zeta_plus = zeta + dzeta
     zeta_minus = zeta - dzeta
-    numerical_grad = (
+    numerical_grad_grad = (
         ti_eigenvalues_grad(A, C, F, L, N, zeta_plus)
         - ti_eigenvalues_grad(A, C, F, L, N, zeta_minus)
     ) / (dzeta * 2)
 
-    np.testing.assert_allclose(analytical_grad, numerical_grad)
+    np.testing.assert_allclose(analytical_grad_grad, numerical_grad_grad)
 
 
 def test_ti_eigenvalues_reduce_in_isotropic_case(rng: np.random.Generator) -> None:
@@ -319,3 +320,30 @@ def test_ti_eigenvalues_stationary_points(rng: np.random.Generator) -> None:
     np.testing.assert_allclose(stationary_points[..., 0], np.zeros((5, 3)))
     np.testing.assert_allclose(stationary_points[..., 2], np.full((5, 3), np.pi / 2))
     np.testing.assert_equal(stationary_points[:, 2, 1], np.full((5), np.nan))
+
+
+def test_analytical_grad_grad_at_stationary_points_matches_functional(
+    rng: np.random.Generator,
+) -> None:
+    """Test that the analytical second derivative at stationary points matches ti_eigenvalues_second_grad(..., stationary_points)."""
+    A = rng.uniform(10, 50, 5)
+    C = rng.uniform(10, 50, 5)
+    F = rng.uniform(10, 50, 5)
+    L = rng.uniform(1, 9, 5)
+    N = rng.uniform(1, 9, 5)
+
+    # The result has axes (model, model used for zeta, stationary eigenvalue,
+    # stationary point, eigenvalue differentiated). Keep matching models and
+    # matching eigenvalues, leaving (model, eigenvalue, stationary point).
+    stationary_points = ti_eigenvalues_stationary_points(A, C, F, L, N)
+    second_grad = ti_eigenvalues_second_grad(A, C, F, L, N, stationary_points)
+    model_diagonal = np.diagonal(second_grad, axis1=0, axis2=1)
+    # np.diagonal appends its diagonal axis at the end: (eigenvalue, point,
+    # eigenvalue, model). Take the eigenvalue diagonal, then order axes to match
+    # ti_eigenvalues_second_grad_at_stationary_points.
+    eigenvalue_diagonal = np.diagonal(model_diagonal, axis1=0, axis2=2)
+    expected = np.transpose(eigenvalue_diagonal, (1, 2, 0))
+
+    analytical = ti_eigenvalues_second_grad_at_stationary_points(A, C, F, L, N)
+
+    np.testing.assert_allclose(analytical, expected)
