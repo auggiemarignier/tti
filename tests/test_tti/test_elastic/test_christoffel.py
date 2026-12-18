@@ -351,6 +351,29 @@ def test_lambda2_stationary_point_when_k_equals_two_abs_r() -> None:
     )
 
 
+@pytest.mark.parametrize(("a", "c"), [(30.0, 20.0), (20.0, 30.0)])
+@pytest.mark.parametrize("f", [-10.0, 6.0])
+def test_internal_stationary_values_and_curvatures(
+    a: float, c: float, f: float
+) -> None:
+    """Internal values and curvatures agree for either sign of L + F."""
+    A, C, F, L, N = (np.array(x) for x in (a, c, f, 2.0, 3.0))
+    zeta = ti_eigenvalues_stationary_points(A, C, F, L, N)[:2, 1]
+    indices = np.arange(2)
+
+    np.testing.assert_allclose(
+        ti_eigenvalues_grad(A, C, F, L, N, zeta)[indices, indices], 0, atol=1e-12
+    )
+    np.testing.assert_allclose(
+        ti_eigenvalues_at_stationary_points(A, C, F, L, N)[:2, 1],
+        ti_eigenvalues(A, C, F, L, N, zeta)[indices, indices],
+    )
+    np.testing.assert_allclose(
+        ti_eigenvalues_second_grad_at_stationary_points(A, C, F, L, N)[:2, 1],
+        ti_eigenvalues_second_grad(A, C, F, L, N, zeta)[indices, indices],
+    )
+
+
 def test_analytical_grad_grad_at_stationary_points_matches_functional(
     rng: np.random.Generator,
 ) -> None:

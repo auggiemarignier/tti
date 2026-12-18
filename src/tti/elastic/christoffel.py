@@ -227,7 +227,7 @@ def _eigenvalues_at_stationary_point_lambda1(
     a = g**2 + 4 * r**2
     b = k**2 - 4 * r**2
     at_internal = 0.25 * (
-        A + C + 2 * L - g**2 * b**-1 * (k + 2 * r) + (a - g**2) ** 0.5
+        A + C + 2 * L - g**2 * b**-1 * (k + 2 * np.abs(r)) + (a - g**2) ** 0.5
     )
     return np.moveaxis(np.array([at_0, at_internal, at_half_pi]), 0, -1)
 
@@ -292,9 +292,9 @@ def _second_grad_at_stationary_lambda1(
     at_0 = g - (b - gk) * (a - 2 * gk + b) ** -0.5
     at_half_pi = -g - (b + gk) * (a + 2 * gk + b) ** -0.5
 
-    k2r = k + 2 * r
+    k2r = k + 2 * np.abs(r)
     ag2 = a - g**2
-    gr = g * r
+    gr = g * np.abs(r)
     at_internal = (b * ag2**-0.5 - 4 * gr**2 * ag2**-1.5) * (
         1 - g**2 * k2r**2 * b**-2
     ) - (2 * gr * ag2**-0.5 - g) * (g * k2r * b**-1)
@@ -319,7 +319,7 @@ def _second_grad_at_stationary_lambda2(
 
     ag2 = a - g**2
     u = g / (k + 2 * np.abs(r))
-    gr = g * r
+    gr = g * np.abs(r)
     at_internal = (b * ag2**-0.5 - 4 * gr**2 * ag2**-1.5) * (u**2 - 1) + (
         g - 2 * gr * ag2**-0.5
     ) * u
