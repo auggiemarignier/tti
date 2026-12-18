@@ -374,6 +374,44 @@ def test_internal_stationary_values_and_curvatures(
     )
 
 
+@pytest.mark.parametrize("scalar", [True, False])
+def test_missing_internal_stationary_values_and_curvatures(scalar: bool) -> None:
+    """Missing internal angles produce NaNs without affecting other entries."""
+    models = np.array(
+        [
+            [[30, 20, 20, 2, 3], [30, 20, -10, 2, 3]],
+            [[30, -20, 2, 2, 3], [20, 30, 6, 2, 3]],
+        ],
+        dtype=float,
+    )
+    if scalar:
+        models = models[0, 0]
+    A, C, F, L, N = np.moveaxis(models, -1, 0)
+
+    with np.errstate(invalid="ignore"):
+        angles = ti_eigenvalues_stationary_points(A, C, F, L, N)
+        values = ti_eigenvalues_at_stationary_points(A, C, F, L, N)
+        curvatures = ti_eigenvalues_second_grad_at_stationary_points(A, C, F, L, N)
+
+        assert np.isnan(angles[..., 0, 1]).flat[0]
+        if not scalar:
+            assert np.isnan(angles[1, 0, 1, 1])
+        for index in np.ndindex(A.shape):
+            params = tuple(np.asarray(param[index]) for param in (A, C, F, L, N))
+            for eigenvalue in range(3):
+                zeta = angles[index + (eigenvalue, slice(None))]
+                expected_values = ti_eigenvalues(*params, zeta)[..., eigenvalue]
+                expected_curvatures = ti_eigenvalues_second_grad(*params, zeta)[
+                    ..., eigenvalue
+                ]
+                np.testing.assert_allclose(
+                    values[index + (eigenvalue, slice(None))], expected_values
+                )
+                np.testing.assert_allclose(
+                    curvatures[index + (eigenvalue, slice(None))], expected_curvatures
+                )
+
+
 def test_analytical_grad_grad_at_stationary_points_matches_functional(
     rng: np.random.Generator,
 ) -> None:

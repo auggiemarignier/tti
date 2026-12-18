@@ -269,6 +269,8 @@ def ti_eigenvalues_at_stationary_points(
 
     lambdas[..., 0, :] = _eigenvalues_at_stationary_point_lambda1(A, C, F, L, N)
     lambdas[..., 1, :] = _eigenvalues_at_stationary_point_lambda2(A, C, F, L, N)
+    missing = np.isnan(ti_eigenvalues_stationary_points(A, C, F, L, N)[..., :2, 1])
+    lambdas[..., :2, 1] = np.where(missing, np.nan, lambdas[..., :2, 1])
 
     lambdas[..., 2, 0] = L
     lambdas[..., 2, 1] = np.nan
@@ -346,6 +348,8 @@ def ti_eigenvalues_second_grad_at_stationary_points(
 
     grad_grad[..., 0, :] = _second_grad_at_stationary_lambda1(A, C, F, L, N)
     grad_grad[..., 1, :] = _second_grad_at_stationary_lambda2(A, C, F, L, N)
+    missing = np.isnan(ti_eigenvalues_stationary_points(A, C, F, L, N)[..., :2, 1])
+    grad_grad[..., :2, 1] = np.where(missing, np.nan, grad_grad[..., :2, 1])
 
     grad_grad[..., 2, 0] = 2 * (N - L)
     grad_grad[..., 2, 1] = np.nan
