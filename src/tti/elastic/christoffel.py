@@ -174,7 +174,7 @@ def _internal_stationary_point_lambda3(
 
     This is implemented just for consistency.
     """
-    return np.full_like(N, np.nan)
+    return np.full_like(N, np.nan, dtype=float)
 
 
 def ti_eigenvalues_stationary_points(
