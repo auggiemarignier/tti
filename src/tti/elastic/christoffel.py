@@ -44,13 +44,13 @@ def ti_eigenvalues(
     ----------
     A, C, F, L, N : ndarray, shape (...,)
         Love parameters. Must all have the same shape.
-    zeta : ndarray, shape (npaths,)
-        Elastic tensor in Voigt notation.  Leading dimensions are arbitrary.
+    zeta : ndarray, shape (...,)
+        Angle from symmetry axis in radians.  Leading dimensions are arbitrary.
 
     Returns
     -------
-    np.ndarray, shape (..., npaths, 3)
-        Relative traveltime perturbation.  Batched according to the leading dimensions of D_voigt.
+    np.ndarray, shape (..., 3)
+        Eigenvalues.  Shape is determined by the broadcasting of {A, C, F, L, N} with zeta.
     """
     A, C, F, L, N, zeta = _broadcast_inputs(A, C, F, L, N, zeta)
     s2 = np.sin(zeta) ** 2
