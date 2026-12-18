@@ -159,7 +159,7 @@ def _internal_stationary_point_lambda2(
     Ignores trivial solutions at 0 and pi/2
     """
     g, r, k = _reparametrise_love(A, C, F, L, N)
-    u = g * (k - 2 * np.abs(r)) / (k**2 - 4 * r**2)
+    u = g / (k + 2 * np.abs(r))
     return 0.5 * np.arccos(u)
 
 
@@ -245,10 +245,8 @@ def _eigenvalues_at_stationary_point_lambda2(
     at_half_pi = np.minimum(A, L)
 
     a = g**2 + 4 * r**2
-    b = k**2 - 4 * r**2
-    at_internal = 0.25 * (
-        A + C + 2 * L - g**2 * b**-1 * (k - 2 * r) - (a - g**2) ** 0.5
-    )
+    u = g / (k + 2 * np.abs(r))
+    at_internal = 0.25 * (A + C + 2 * L - g * u - (a - g**2) ** 0.5)
     return np.moveaxis(np.array([at_0, at_internal, at_half_pi]), 0, -1)
 
 
@@ -320,11 +318,11 @@ def _second_grad_at_stationary_lambda2(
     at_half_pi = -g + (b + gk) * (a + 2 * gk + b) ** -0.5
 
     ag2 = a - g**2
-    k2r = k - 2 * r
+    u = g / (k + 2 * np.abs(r))
     gr = g * r
-    at_internal = (b * ag2**-0.5 - 4 * gr**2 * ag2**-1.5) * (
-        g**2 * k2r**2 * b**-2 - 1
-    ) + (g - 2 * gr * ag2**-0.5) * (g * k2r * b**-1)
+    at_internal = (b * ag2**-0.5 - 4 * gr**2 * ag2**-1.5) * (u**2 - 1) + (
+        g - 2 * gr * ag2**-0.5
+    ) * u
 
     return np.moveaxis(np.array([at_0, at_internal, at_half_pi]), 0, -1)
 

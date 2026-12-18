@@ -6,8 +6,10 @@ import numpy as np
 import pytest
 
 from tti.elastic.christoffel import (
+    _eigenvalues_at_stationary_point_lambda2,
     _internal_stationary_point_lambda1,
     _internal_stationary_point_lambda2,
+    _second_grad_at_stationary_lambda2,
     christoffel_matrix,
     ti_christoffel_matrix,
     ti_eigenvalues,
@@ -321,6 +323,32 @@ def test_ti_eigenvalues_stationary_points(rng: np.random.Generator) -> None:
     np.testing.assert_allclose(stationary_points[..., 0], np.zeros((5, 3)))
     np.testing.assert_allclose(stationary_points[..., 2], np.full((5, 3), np.pi / 2))
     np.testing.assert_equal(stationary_points[:, 2, 1], np.full((5), np.nan))
+
+
+def test_lambda2_stationary_point_when_k_equals_two_abs_r() -> None:
+    """The lambda2 stationary solution remains finite at and near k=2|r|."""
+    A = np.full(3, 30.0)
+    C = np.full(3, 20.0)
+    F = np.array([21.0 - 1e-8, 21.0, 21.0 + 1e-8])
+    L = np.full(3, 2.0)
+    N = np.full(3, 3.0)
+
+    with np.errstate(divide="raise", invalid="raise"):
+        zeta = _internal_stationary_point_lambda2(A, C, F, L, N)
+        values = _eigenvalues_at_stationary_point_lambda2(A, C, F, L, N)[..., 1]
+        curvatures = _second_grad_at_stationary_lambda2(A, C, F, L, N)[..., 1]
+
+    np.testing.assert_allclose(np.cos(2 * zeta[1]), 10 / 92)
+    np.testing.assert_allclose(
+        np.diag(ti_eigenvalues_grad(A, C, F, L, N, zeta)[..., 1]), 0, atol=1e-12
+    )
+    np.testing.assert_allclose(
+        values, np.diag(ti_eigenvalues(A, C, F, L, N, zeta)[..., 1])
+    )
+    np.testing.assert_allclose(
+        curvatures,
+        np.diag(ti_eigenvalues_second_grad(A, C, F, L, N, zeta)[..., 1]),
+    )
 
 
 def test_analytical_grad_grad_at_stationary_points_matches_functional(
