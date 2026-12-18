@@ -212,6 +212,73 @@ def ti_eigenvalues_stationary_points(
     return stationary_points
 
 
+def _eigenvalues_at_stationary_point_lambda1(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    g, r, k = _reparametrise_love(A, C, F, L, N)
+
+    at_0 = np.maximum(C, L)
+    at_half_pi = np.maximum(A, L)
+
+    a = g**2 + 4 * r**2
+    b = k**2 - 4 * r**2
+    at_internal = 0.25 * (
+        A + C + 2 * L - g**2 * b**-1 * (k + 2 * r) + (a - g**2) ** 0.5
+    )
+    return np.moveaxis(np.array([at_0, at_internal, at_half_pi]), 0, -1)
+
+
+def _eigenvalues_at_stationary_point_lambda2(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    g, r, k = _reparametrise_love(A, C, F, L, N)
+
+    at_0 = np.minimum(C, L)
+    at_half_pi = np.minimum(A, L)
+
+    a = g**2 + 4 * r**2
+    b = k**2 - 4 * r**2
+    at_internal = 0.25 * (
+        A + C + 2 * L - g**2 * b**-1 * (k - 2 * r) - (a - g**2) ** 0.5
+    )
+    return np.moveaxis(np.array([at_0, at_internal, at_half_pi]), 0, -1)
+
+
+def ti_eigenvalues_at_stationary_points(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+) -> np.ndarray:
+    """Analytical solution of the eigenvalues at the stationary points.
+
+    The returned array has shape (..., 3, 3).
+    The last axis gives the eigenvalue at stationary points [0, internal, pi/2].
+    If there is no internal stationary point this is replaced by np.nan.
+    The second-last axis is for the 3 eigenvalues.
+    """
+    leading_shape = A.shape
+    lambdas = np.empty((*leading_shape, 3, 3))
+
+    lambdas[..., 0, :] = _eigenvalues_at_stationary_point_lambda1(A, C, F, L, N)
+    lambdas[..., 1, :] = _eigenvalues_at_stationary_point_lambda2(A, C, F, L, N)
+
+    lambdas[..., 2, 0] = L
+    lambdas[..., 2, 1] = np.nan
+    lambdas[..., 2, 2] = N
+
+    return lambdas
+
+
 def _second_grad_at_stationary_lambda1(
     A: np.ndarray,
     C: np.ndarray,

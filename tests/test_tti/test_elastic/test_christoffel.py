@@ -11,6 +11,7 @@ from tti.elastic.christoffel import (
     christoffel_matrix,
     ti_christoffel_matrix,
     ti_eigenvalues,
+    ti_eigenvalues_at_stationary_points,
     ti_eigenvalues_grad,
     ti_eigenvalues_second_grad,
     ti_eigenvalues_second_grad_at_stationary_points,
@@ -345,5 +346,32 @@ def test_analytical_grad_grad_at_stationary_points_matches_functional(
     expected = np.transpose(eigenvalue_diagonal, (1, 2, 0))
 
     analytical = ti_eigenvalues_second_grad_at_stationary_points(A, C, F, L, N)
+
+    np.testing.assert_allclose(analytical, expected)
+
+
+def test_analytical_eigenvalues_at_stationary_points_matches_functional(
+    rng: np.random.Generator,
+) -> None:
+    """Test that the analytical eigenvalue at stationary points matches ti_eigenvalues(..., stationary_points)."""
+    A = rng.uniform(10, 50, 5)
+    C = rng.uniform(10, 50, 5)
+    F = rng.uniform(10, 50, 5)
+    L = rng.uniform(1, 9, 5)
+    N = rng.uniform(1, 9, 5)
+
+    # The result has axes (model, model used for zeta, stationary eigenvalue,
+    # stationary point, eigenvalue differentiated). Keep matching models and
+    # matching eigenvalues, leaving (model, eigenvalue, stationary point).
+    stationary_points = ti_eigenvalues_stationary_points(A, C, F, L, N)
+    lambdas = ti_eigenvalues(A, C, F, L, N, stationary_points)
+    model_diagonal = np.diagonal(lambdas, axis1=0, axis2=1)
+    # np.diagonal appends its diagonal axis at the end: (eigenvalue, point,
+    # eigenvalue, model). Take the eigenvalue diagonal, then order axes to match
+    # ti_eigenvalues_at_stationary_points.
+    eigenvalue_diagonal = np.diagonal(model_diagonal, axis1=0, axis2=2)
+    expected = np.transpose(eigenvalue_diagonal, (1, 2, 0))
+
+    analytical = ti_eigenvalues_at_stationary_points(A, C, F, L, N)
 
     np.testing.assert_allclose(analytical, expected)
