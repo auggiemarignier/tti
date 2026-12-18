@@ -10,6 +10,26 @@ def _reparametrise_love(
     return A - C, L + F, A + C - 2 * L
 
 
+def _broadcast_inputs(
+    A: np.ndarray,
+    C: np.ndarray,
+    F: np.ndarray,
+    L: np.ndarray,
+    N: np.ndarray,
+    zeta: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    a_ndim = A.ndim
+    z_ndim = zeta.ndim
+    A = A[(...,) + (None,) * z_ndim]
+    C = C[(...,) + (None,) * z_ndim]
+    F = F[(...,) + (None,) * z_ndim]
+    L = L[(...,) + (None,) * z_ndim]
+    N = N[(...,) + (None,) * z_ndim]
+    zeta = zeta[(None,) * a_ndim + (...,)]
+
+    return A, C, F, L, N, zeta
+
+
 def ti_eigenvalues(
     A: np.ndarray,
     C: np.ndarray,
@@ -32,13 +52,9 @@ def ti_eigenvalues(
     np.ndarray, shape (..., npaths, 3)
         Relative traveltime perturbation.  Batched according to the leading dimensions of D_voigt.
     """
-    A = A[..., None]
-    C = C[..., None]
-    F = F[..., None]
-    L = L[..., None]
-    N = N[..., None]
-    s2 = (np.sin(zeta) ** 2)[None, ...]
-    c2 = (np.cos(zeta) ** 2)[None, ...]
+    A, C, F, L, N, zeta = _broadcast_inputs(A, C, F, L, N, zeta)
+    s2 = np.sin(zeta) ** 2
+    c2 = np.cos(zeta) ** 2
 
     pm_first_term = 0.5 * (A * s2 + C * c2 + L)
     pm_second_term = np.sqrt(
@@ -61,14 +77,11 @@ def ti_eigenvalues_grad(
     zeta: np.ndarray,
 ) -> np.ndarray:
     """Analytical gradient of the eigenvalues wrt zeta."""
-    A = A[..., None]
-    C = C[..., None]
-    F = F[..., None]
-    L = L[..., None]
-    N = N[..., None]
-    u = np.cos(2 * zeta)[None, ...]
+    A, C, F, L, N, zeta = _broadcast_inputs(A, C, F, L, N, zeta)
+
+    u = np.cos(2 * zeta)
     u2 = u**2
-    dudzeta = -2 * np.sin(2 * zeta)[None, ...]
+    dudzeta = -2 * np.sin(2 * zeta)
 
     g, r, k = _reparametrise_love(A, C, F, L, N)
     a = g**2 + 4 * r**2
@@ -96,14 +109,9 @@ def ti_eigenvalues_second_grad(
     zeta: np.ndarray,
 ) -> np.ndarray:
     """Analytical second gradient of the eigenvalues wrt zeta."""
-    a_ndim = A.ndim
-    z_ndim = zeta.ndim
-    A = A[(Ellipsis,) + (None,) * z_ndim]
-    C = C[(Ellipsis,) + (None,) * z_ndim]
-    F = F[(Ellipsis,) + (None,) * z_ndim]
-    L = L[(Ellipsis,) + (None,) * z_ndim]
-    N = N[(Ellipsis,) + (None,) * z_ndim]
-    u = np.cos(2 * zeta)[(None,) * a_ndim + (Ellipsis,)]
+    A, C, F, L, N, zeta = _broadcast_inputs(A, C, F, L, N, zeta)
+
+    u = np.cos(2 * zeta)
     u2 = u**2
 
     g, r, k = _reparametrise_love(A, C, F, L, N)
@@ -290,15 +298,12 @@ def ti_christoffel_matrix(
     zeta: np.ndarray,
 ) -> np.ndarray:
     """Christoffel matrix given TI Love parameters and angle from symmetry axis (z)."""
-    leading_shape = (*A.shape, zeta.shape[0])
+    leading_shape = (*A.shape, *zeta.shape)
 
-    A = A[..., None]
-    C = C[..., None]
-    F = F[..., None]
-    L = L[..., None]
-    N = N[..., None]
-    s = np.sin(zeta)[None, ...]
-    c = np.cos(zeta)[None, ...]
+    A, C, F, L, N, zeta = _broadcast_inputs(A, C, F, L, N, zeta)
+
+    s = np.sin(zeta)
+    c = np.cos(zeta)
     s2 = s**2
     c2 = c**2
 
